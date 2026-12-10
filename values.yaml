@@ -30,6 +30,19 @@ policies: []
   #     - port: "3000"
   #       protocol: TCP
   #
+  #   # The same, for an app served by ENVOY GATEWAY (an HTTPRoute on a Gateway
+  #   # whose class is Envoy Gateway's). Its proxies are ordinary pods, so this
+  #   # renders a VANILLA NetworkPolicy rule naming them (`envoyGateway` below
+  #   # says where they run). Needed in addition to allowCiliumIngress while an
+  #   # app is reachable through both. ADDED 0.13.0.
+  #   allowEnvoyGateway: true
+  #
+  #   # Optional. The CONTAINER port(s), as for ciliumIngressPorts. Omit to
+  #   # allow the proxies on every port.
+  #   envoyGatewayPorts:
+  #     - port: 3000
+  #       protocol: TCP
+  #
   #   # For admission webhooks. The apiserver is hostNetwork, same problem as
   #   # Cilium ingress above -- a vanilla NetworkPolicy cannot name it. The
   #   # usual workaround allows the whole webhook port with no `from:`, which
@@ -273,6 +286,32 @@ policies: []
   #           - port: 32400
   #             protocol: TCP
   #
+  #     # Envoy Gateway's proxies, for a pod that calls an app by its HOSTNAME
+  #     # when that hostname is served by Envoy Gateway (OIDC discovery, a
+  #     # dashboard widget polling another app). Cilium translates the
+  #     # Gateway's address to a proxy pod before policy applies, so this names
+  #     # the proxy pods. ADDED 0.13.0.
+  #     allowEnvoyGateway: true
+  #
+  #     # Optional. The proxies' CONTAINER ports: Envoy Gateway maps a listener
+  #     # on 443 to 10443 and 80 to 10080. Omit to allow every port.
+  #     envoyGatewayPorts:
+  #       - port: 10443
+  #         protocol: TCP
+  #
   #     # Raw Cilium egress rules, appended verbatim.
   #     extraEgress: []
+
+# Where Envoy Gateway runs its proxies, for `allowEnvoyGateway` (ingress and
+# egress). The defaults are Envoy Gateway's own: its default deploy mode runs
+# every Gateway's proxies in the controller's namespace, and it labels every
+# proxy pod with these two labels. In "GatewayNamespace" deploy mode the
+# proxies run in each Gateway's OWN namespace: set `namespace` to that one.
+# To admit only one Gateway's proxies, add
+# `gateway.envoyproxy.io/owning-gateway-name: <gateway>` to `proxyLabels`.
+envoyGateway:
+  namespace: envoy-gateway-system
+  proxyLabels:
+    app.kubernetes.io/name: envoy
+    app.kubernetes.io/component: proxy
 

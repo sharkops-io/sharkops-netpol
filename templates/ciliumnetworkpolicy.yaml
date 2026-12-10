@@ -355,6 +355,29 @@ spec:
             {{- end }}
     {{- end }}
     {{- end }}
+    {{- if $p.egress.allowEnvoyGateway }}
+    # Envoy Gateway's proxies, for a pod that calls an app BY ITS HOSTNAME.
+    # The name resolves to the Gateway's LoadBalancer address, and Cilium
+    # translates that to a proxy pod before policy applies, so the rule names
+    # the proxy pods and their CONTAINER ports (Envoy Gateway maps a listener
+    # on 443 to 10443 and 80 to 10080), not the address or port 443. The
+    # namespace key is set explicitly: Cilium would otherwise inject this
+    # policy's own namespace into the selector.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: {{ $.Values.envoyGateway.namespace }}
+            {{- toYaml $.Values.envoyGateway.proxyLabels | nindent 12 }}
+      {{- with $p.egress.envoyGatewayPorts }}
+      toPorts:
+        - ports:
+            {{- range . }}
+            - port: {{ .port | quote }}
+              {{- with .protocol }}
+              protocol: {{ . }}
+              {{- end }}
+            {{- end }}
+      {{- end }}
+    {{- end }}
     {{- if $p.egress.allowKubeApiserver }}
     # The apiserver is hostNetwork and cannot be named by a vanilla
     # NetworkPolicy. Anything driving `kubectl exec` -- e.g. a CronJob that

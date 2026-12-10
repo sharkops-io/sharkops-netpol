@@ -1275,3 +1275,49 @@ tests:
           value: 10.0.0.0/8
       - notExists:
           path: spec.ingress[2]
+
+  - it: allowEnvoyGateway (ingress) renders no CiliumNetworkPolicy on its own
+    set:
+      policies:
+        - name: alpha
+          podSelector: {}
+          allowEnvoyGateway: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: egress.allowEnvoyGateway names the proxy pods across namespaces, string ports
+    set:
+      policies:
+        - name: alpha
+          podSelector: {}
+          egress:
+            enabled: true
+            allowEnvoyGateway: true
+            envoyGatewayPorts:
+              - port: 10443
+                protocol: TCP
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toEndpoints:
+              - matchLabels:
+                  io.kubernetes.pod.namespace: envoy-gateway-system
+                  app.kubernetes.io/name: envoy
+                  app.kubernetes.io/component: proxy
+            toPorts:
+              - ports:
+                  - port: "10443"
+                    protocol: TCP
+
+  - it: egress.allowEnvoyGateway does nothing unless egress is enabled
+    set:
+      policies:
+        - name: alpha
+          podSelector: {}
+          egress:
+            allowEnvoyGateway: true
+    asserts:
+      - hasDocuments:
+          count: 0
