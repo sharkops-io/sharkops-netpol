@@ -92,3 +92,91 @@ tests:
       - notContains:
           path: spec.policyTypes
           content: Egress
+
+  - it: admits Envoy Gateway's proxy pods with allowEnvoyGateway, by namespace and proxy labels
+    set:
+      policies:
+        - name: alpha
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alpha
+          allowEnvoyGateway: true
+          envoyGatewayPorts:
+            - port: 3000
+              protocol: TCP
+    asserts:
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: envoy-gateway-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: envoy
+                    app.kubernetes.io/component: proxy
+            ports:
+              - port: 3000
+                protocol: TCP
+
+  - it: allowEnvoyGateway without ports admits the proxies on every port
+    set:
+      policies:
+        - name: alpha
+          podSelector: {}
+          allowEnvoyGateway: true
+    asserts:
+      - notExists:
+          path: spec.ingress[0].ports
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+
+  - it: follows envoyGateway.namespace and proxyLabels (GatewayNamespace mode, one Gateway)
+    set:
+      envoyGateway:
+        namespace: edge
+        proxyLabels:
+          app.kubernetes.io/name: envoy
+          app.kubernetes.io/component: proxy
+          gateway.envoyproxy.io/owning-gateway-name: public
+      policies:
+        - name: alpha
+          podSelector: {}
+          allowEnvoyGateway: true
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: edge
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: public
+
+  - it: keeps Prometheus first and extraIngress last around the Envoy Gateway rule
+    set:
+      policies:
+        - name: alpha
+          podSelector: {}
+          allowPrometheus: true
+          allowEnvoyGateway: true
+          extraIngress:
+            - from:
+                - podSelector: {}
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 3
+      - equal:
+          path: spec.ingress[1].from[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: envoy-gateway-system
+      - equal:
+          path: spec.ingress[2]
+          value:
+            from:
+              - podSelector: {}

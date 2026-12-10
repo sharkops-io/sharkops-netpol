@@ -48,6 +48,13 @@ policies:
       - port: "3000"
         protocol: TCP
 
+    # For an app served through Envoy Gateway (see below). Ports are the
+    # app's container ports; omit to allow every port.
+    allowEnvoyGateway: true
+    envoyGatewayPorts:
+      - port: 3000
+        protocol: TCP
+
     # Raw NetworkPolicy ingress rules, appended verbatim. Renders into the
     # VANILLA NetworkPolicy, which has no concept of ICMP.
     extraIngress: []
@@ -64,6 +71,35 @@ policies:
               - type: 1
                 family: IPv6
 ```
+
+### Envoy Gateway
+
+[Envoy Gateway](https://gateway.envoyproxy.io/) serves Gateway API routes from
+its own Envoy proxy pods, so traffic reaches the app from those PODS, not from
+Cilium's reserved `ingress` identity. `allowEnvoyGateway: true` renders a
+vanilla `NetworkPolicy` rule that admits them, by namespace and by the labels
+Envoy Gateway puts on every proxy:
+
+```yaml
+envoyGateway:
+  namespace: envoy-gateway-system      # default deploy mode
+  proxyLabels:
+    app.kubernetes.io/name: envoy
+    app.kubernetes.io/component: proxy
+```
+
+These are the defaults. In Envoy Gateway's `GatewayNamespace` deploy mode the
+proxies run in each Gateway's own namespace: set `envoyGateway.namespace` to
+it. Add `gateway.envoyproxy.io/owning-gateway-name: <gateway>` to
+`proxyLabels` to admit one Gateway only. While an app is reachable through both
+Cilium and Envoy Gateway, set both `allowCiliumIngress` and `allowEnvoyGateway`.
+
+A pod that calls an app **by its hostname** when that hostname is served by
+Envoy Gateway needs the egress half, `egress.allowEnvoyGateway: true`
+(optionally `egress.envoyGatewayPorts`). Cilium translates the Gateway's
+LoadBalancer address to a proxy pod before policy applies, so the rule names
+the proxy pods and their container ports (Envoy Gateway maps 443 to 10443 and
+80 to 10080), not the address.
 
 ### `extraCiliumIngress` and inbound ICMP
 

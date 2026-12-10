@@ -23,7 +23,7 @@ spec:
     {{- toYaml (default dict $p.podSelector) | nindent 4 }}
   policyTypes:
     - Ingress
-  {{- $hasRules := or $p.allowPrometheus $p.extraIngress }}
+  {{- $hasRules := or $p.allowPrometheus $p.allowEnvoyGateway $p.extraIngress }}
   # An explicit [] when there are no rules. Kubernetes treats a null ingress
   # and an empty one identically, but `ingress: []` reads as "deny everything,
   # deliberately" where a bare key reads as "someone forgot to fill this in".
@@ -38,6 +38,30 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: prometheus
+    {{- end }}
+    {{- if $p.allowEnvoyGateway }}
+    # Envoy Gateway's proxies. Unlike Cilium's ingress (a reserved identity,
+    # see ciliumnetworkpolicy.yaml), they are ordinary PODS, so a vanilla
+    # NetworkPolicy names them: their namespace plus the labels Envoy Gateway
+    # puts on every proxy it runs. Both live under `envoyGateway` at the top
+    # of values.yaml, because they are a property of the install, not of the
+    # workload.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.envoyGateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $.Values.envoyGateway.proxyLabels | nindent 14 }}
+      {{- with $p.envoyGatewayPorts }}
+      ports:
+        {{- range . }}
+        - port: {{ .port }}
+          {{- with .protocol }}
+          protocol: {{ . }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
     {{- end }}
     {{- with $p.extraIngress }}
     {{- toYaml . | nindent 4 }}
